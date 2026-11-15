@@ -1,11 +1,17 @@
 name: kasu_table
 description: >-
-  A data table for Flutter: sortable columns, fixed or flexible widths,
-  virtualised rows, scrolling with load-more or pages with a pager, a footer,
-  pluggable sorting algorithms, and row right-click / long-press events for
-  context menus. Flutter SDK only.
+  A Flutter data table with sortable columns, flexible widths, virtualised
+  rows, infinite scroll or paging, pluggable sorting, and row events for
+  context menus.
 version: 1.2.0
-publish_to: none
+repository: https://github.com/WaterBlueNewWorld/KasuTable
+issue_tracker: https://github.com/WaterBlueNewWorld/KasuTable/issues
+topics:
+  - table
+  - data-table
+  - pagination
+  - sorting
+  - widget
 
 environment:
   sdk: ^3.12.0
