@@ -10,6 +10,8 @@ in its own look.
   minimums don't fit, the header and rows scroll sideways together.
 - **Resizing columns (opt in):** a column with `resizable: true` has a handle on the end edge
   of its header (see [Resizing columns](#resizing-columns)).
+- **Scrolling to a row:** a `KasuTableController` brings a row into view from outside the table
+  (see [Scrolling to a row](#scrolling-to-a-row)).
 - **Sorting:** tapping a sortable header (one with a `sortKey`) sorts up, again down, a third
   time back to the rows' own order. Nulls go last both ways; equal values keep their order. An
   arrow shows the direction. `initialSort` and `onSortChanged` let a page start sorted or
@@ -118,6 +120,33 @@ KasuTable<Bun>(
 The handle is drawn as a rule in `KasuTableStyle.ruleColor`, and in `resizeHandleColor` (the
 scheme's `primary` by default) while it is hovered, focused or dragged. Screen readers hear it
 as a slider with the column's width.
+
+## Scrolling to a row
+
+Give the table a `KasuTableController` and call `showRow` with the row's index in `rows` (where
+the sort put it doesn't matter):
+
+```dart
+final rowsController = KasuTableController(); // kept in the page's state
+
+KasuTable<Bun>(rows: rows, columns: columns, controller: rowsController);
+
+// Later, when the page wants row 42 seen:
+rowsController.showRow(42);                         // just enough, or not at all
+rowsController.showRow(42, alignment: 0.5);         // in the middle
+rowsController.showRow(42, duration: const Duration(milliseconds: 200)); // animated
+```
+
+- **Just enough:** without `alignment` the table scrolls only as far as it must: not at all when
+  the row is in view, else until its top or its bottom meets the edge. With an `alignment` (0
+  top, 1 bottom) the row is placed there, as far as the ends allow.
+- **Pages:** a table with `KasuLocalPaging` goes to the row's page first, and tells
+  `onPageChanged`.
+- **`shrinkWrap` tables** don't scroll themselves: the page around them is scrolled instead
+  (`Scrollable.ensureVisible`).
+- **When:** call it once the row is laid out; for a row just added, after the next frame.
+- **Limits:** a row out of range, or a controller no table is using, does nothing. A controller
+  serves one table at a time.
 
 ## Pages
 

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.4.0
+
+### Added
+
+- **Scrolling to a row.** `KasuTableController`, given as `KasuTable.controller`, and its
+  `showRow(rowIndex)`: the row (by its index in `rows`, wherever the sort put it) is brought into
+  view, just enough or at an `alignment`, jumped to or animated (`duration`, `curve`), never past
+  the ends. A table with `KasuLocalPaging` goes to the row's page first; a `shrinkWrap` table
+  scrolls the page around it.
+
+Nothing changes for a table without a controller.
+
 ## 1.3.0
 
 ### Added

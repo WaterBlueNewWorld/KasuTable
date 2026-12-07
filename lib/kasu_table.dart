@@ -13,4 +13,4 @@ export 'src/paging.dart' show KasuPaging, KasuLocalPaging, KasuRemotePaging;
 export 'src/row_event.dart' show KasuRowEvent;
 export 'src/sorter.dart' show KasuSorter, KasuMergeSorter, KasuRadixSorter;
 export 'src/style.dart' show KasuTableStyle;
-export 'src/table.dart' show KasuTable;
+export 'src/table.dart' show KasuTable, KasuTableController;

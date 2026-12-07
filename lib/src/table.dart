@@ -76,6 +76,7 @@ class KasuTable<T> extends StatefulWidget {
     this.initialColumnWidths = const {},
     this.onColumnResized,
     this.resizeLabel = _resizeLabel,
+    this.controller,
   }) : assert(
          paging == null || onLoadMore == null,
          'Paged tables have a pager; load-more is for scrolling tables.',
@@ -175,8 +176,65 @@ class KasuTable<T> extends StatefulWidget {
 
   static String _resizeLabel(String columnId) => 'Resize column $columnId';
 
+  /// Moves the table from outside (see [KasuTableController.showRow]).
+  final KasuTableController? controller;
+
   @override
   State<KasuTable<T>> createState() => _KasuTableState<T>();
+}
+
+/// Moves a [KasuTable] from outside the table: pass it as
+/// [KasuTable.controller], then call [showRow]. A controller serves one
+/// table at a time; it does nothing while no table is using it.
+class KasuTableController {
+  _KasuTableState<dynamic>? _table;
+
+  /// Whether a table is using it.
+  bool get hasTable => _table != null;
+
+  /// Scrolls the table so that the row whose index in [KasuTable.rows] is
+  /// [rowIndex] is in view, wherever the sort put it. A table with
+  /// [KasuLocalPaging] first goes to the row's page (telling
+  /// [KasuLocalPaging.onPageChanged]).
+  ///
+  /// Without [alignment] it scrolls just enough: not at all when the row
+  /// is already in view, else until its top or its bottom meets the edge.
+  /// With one, the row is placed there: 0 at the top, 1 at the bottom, 0.5
+  /// in the middle. [duration] zero jumps; longer animates with [curve].
+  ///
+  /// A scrolling table moves its own rows. A [KasuTable.shrinkWrap] table
+  /// moves the page that scrolls around it ([Scrollable.ensureVisible]).
+  /// Out of range, or with no table, nothing happens. Call it once the row
+  /// is laid out: for a row just added, after the next frame.
+  Future<void> showRow(
+    int rowIndex, {
+    double? alignment,
+    Duration duration = Duration.zero,
+    Curve curve = Curves.easeInOut,
+  }) async {
+    assert(
+      alignment == null || (alignment >= 0 && alignment <= 1),
+      'alignment goes from 0 (top) to 1 (bottom).',
+    );
+    await _table?._showRow(
+      rowIndex,
+      alignment: alignment,
+      duration: duration,
+      curve: curve,
+    );
+  }
+
+  void _attach(_KasuTableState<dynamic> table) {
+    assert(
+      _table == null || _table == table,
+      'A KasuTableController serves one table at a time.',
+    );
+    _table = table;
+  }
+
+  void _detach(_KasuTableState<dynamic> table) {
+    if (_table == table) _table = null;
+  }
 }
 
 class _KasuTableState<T> extends State<KasuTable<T>> {
@@ -193,12 +251,92 @@ class _KasuTableState<T> extends State<KasuTable<T>> {
   int _page = 0;
   int _pageSize = 25;
 
+  /// The rows built now, by their index in rows: where a shrink-wrapped
+  /// table finds a row to show ([KasuTableController.showRow]).
+  final _builtRows = <int, BuildContext>{};
+
   @override
   void initState() {
     super.initState();
     if (widget.paging case final KasuLocalPaging local) {
       _page = local.initialPage;
       _pageSize = local.pageSize;
+    }
+    widget.controller?._attach(this);
+  }
+
+  /// Brings the row at [rowIndex] in rows into view: see
+  /// [KasuTableController.showRow].
+  Future<void> _showRow(
+    int rowIndex, {
+    double? alignment,
+    required Duration duration,
+    required Curve curve,
+  }) async {
+    // Out of range too: not among them.
+    final displayIndex = _rowsInOrder.indexOf(rowIndex);
+    if (displayIndex < 0) return;
+    var place = displayIndex;
+    if (widget.paging is KasuLocalPaging) {
+      final page = displayIndex ~/ _pageSize;
+      place = displayIndex % _pageSize;
+      if (page != _localPage) {
+        _goToLocalPage(page);
+        // The page's rows are laid out first.
+        await WidgetsBinding.instance.endOfFrame;
+        if (!mounted) return;
+      }
+    }
+    if (widget.shrinkWrap) {
+      // Every row is laid out in the page's own scroll: that scroll moves.
+      final row = _builtRows[rowIndex];
+      if (row == null || !row.mounted) return;
+      if (alignment != null) {
+        await Scrollable.ensureVisible(
+          row,
+          alignment: alignment,
+          duration: duration,
+          curve: curve,
+        );
+        return;
+      }
+      // Just enough: its end into view if it is below, its start if above.
+      await Scrollable.ensureVisible(
+        row,
+        duration: duration,
+        curve: curve,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      );
+      if (!row.mounted) return;
+      await Scrollable.ensureVisible(
+        row,
+        duration: duration,
+        curve: curve,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+      );
+      return;
+    }
+    if (!_vertical.hasClients) return;
+    final position = _vertical.position;
+    final height = widget.rowHeight;
+    final top = place * height;
+    final view = position.viewportDimension;
+    final double target;
+    if (alignment != null) {
+      target = top - alignment * (view - height);
+    } else if (top < position.pixels) {
+      target = top;
+    } else if (top + height > position.pixels + view) {
+      target = top + height - view;
+    } else {
+      return;
+    }
+    final to = target.clamp(position.minScrollExtent, position.maxScrollExtent);
+    if (to == position.pixels) return;
+    if (duration == Duration.zero) {
+      _vertical.jumpTo(to);
+    } else {
+      await _vertical.animateTo(to, duration: duration, curve: curve);
     }
   }
 
@@ -237,6 +375,10 @@ class _KasuTableState<T> extends State<KasuTable<T>> {
   @override
   void didUpdateWidget(KasuTable<T> old) {
     super.didUpdateWidget(old);
+    if (old.controller != widget.controller) {
+      old.controller?._detach(this);
+      widget.controller?._attach(this);
+    }
     if (!identical(old.rows, widget.rows) ||
         !identical(old.columns, widget.columns) ||
         old.sortLocally != widget.sortLocally ||
@@ -260,6 +402,7 @@ class _KasuTableState<T> extends State<KasuTable<T>> {
 
   @override
   void dispose() {
+    widget.controller?._detach(this);
     _vertical.dispose();
     _horizontal.dispose();
     super.dispose();
@@ -546,6 +689,7 @@ class _KasuTableState<T> extends State<KasuTable<T>> {
       onTap: widget.onRowTap,
       onSecondaryTap: widget.onRowSecondaryTap,
       onLongPress: widget.onRowLongPress,
+      builtRows: _builtRows,
     );
   }
 
@@ -690,7 +834,11 @@ class _Row<T> extends StatefulWidget {
     this.onTap,
     this.onSecondaryTap,
     this.onLongPress,
+    required this.builtRows,
   });
+
+  /// Where the row says it is built, while it is.
+  final Map<int, BuildContext> builtRows;
 
   final T item;
   final int rowIndex;
@@ -709,6 +857,20 @@ class _Row<T> extends StatefulWidget {
 
 class _RowState<T> extends State<_Row<T>> {
   bool _hovered = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.builtRows[widget.rowIndex] = context;
+  }
+
+  @override
+  void dispose() {
+    if (identical(widget.builtRows[widget.rowIndex], context)) {
+      widget.builtRows.remove(widget.rowIndex);
+    }
+    super.dispose();
+  }
 
   KasuRowEvent<T> _event(Offset global, Offset local, PointerDeviceKind? kind) {
     String? columnId;
