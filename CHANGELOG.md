@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.3.0
+
+### Added
+
+- **Resizable columns, opt in.** `KasuTableColumn.resizable` puts a handle on the end edge of
+  the column's header: drag it, or focus it and press ← or → (16 px), between the column's
+  `minWidth` and its new `maxWidth`; a double tap gives the column back its own width. The
+  flexible columns give way down to their minimums, then the table scrolls sideways. A drag or
+  a click on the handle never sorts. Right to left, the handle is on the left edge.
+- `KasuTable.initialColumnWidths` and `KasuTable.onColumnResized`, to keep the widths the user
+  chose (the width when a drag ends or a key moves it; `null` after a double tap).
+- `KasuTable.resizeLabel`, the handle's accessible name (English by default); screen readers
+  hear the handle as a slider with the column's width.
+- `KasuTableStyle.resizeHandleColor`: the handle while hovered, focused or dragged (the
+  scheme's `primary` by default).
+- `columnWidths` takes `overrides`: widths by column id, each kept within the column's limits
+  and counted as fixed.
+
+Nothing changes for a table whose columns don't opt in.
+
 ## 1.2.0
 
 First release on pub.dev.

@@ -38,6 +38,12 @@ import 'style.dart';
 ///   [onRowLongPress] report the row's item, the column and the pointer
 ///   position. On the web, the browser's own context menu is off while the
 ///   mouse is over the rows, but only when [onRowSecondaryTap] is set.
+/// - **Resizing columns:** a [KasuTableColumn.resizable] column has a handle
+///   on the end edge of its header: drag it, or focus it and use ← and →
+///   (16 px a press); a double tap gives the column back its own width. A
+///   resized column keeps its width and the flexible ones share what is
+///   left. Start from widths kept before with [initialColumnWidths], and
+///   keep new ones with [onColumnResized].
 ///
 /// Colours follow the surrounding theme ([KasuTableStyle]); the table draws
 /// no card or border of its own, so the app can frame it.
@@ -67,6 +73,9 @@ class KasuTable<T> extends StatefulWidget {
     this.sortLocally = true,
     this.sorter = KasuSorter.standard,
     this.style = const KasuTableStyle(),
+    this.initialColumnWidths = const {},
+    this.onColumnResized,
+    this.resizeLabel = _resizeLabel,
   }) : assert(
          paging == null || onLoadMore == null,
          'Paged tables have a pager; load-more is for scrolling tables.',
@@ -150,6 +159,22 @@ class KasuTable<T> extends StatefulWidget {
   /// Colours and padding.
   final KasuTableStyle style;
 
+  /// Widths the user gave [KasuTableColumn.resizable] columns before, by
+  /// [KasuTableColumn.id] (as [onColumnResized] reported them). Read when
+  /// the table is first built.
+  final Map<String, double> initialColumnWidths;
+
+  /// A resizable column was given a new width: when a drag ends or a key
+  /// moves it, with the width; after a double tap gives it its own width
+  /// back, with null. For keeping the widths (see [initialColumnWidths]).
+  final void Function(String columnId, double? width)? onColumnResized;
+
+  /// The accessible name of a column's resize handle, from its id (for
+  /// example `Resize: Name`). English by default.
+  final String Function(String columnId) resizeLabel;
+
+  static String _resizeLabel(String columnId) => 'Resize column $columnId';
+
   @override
   State<KasuTable<T>> createState() => _KasuTableState<T>();
 }
@@ -160,6 +185,9 @@ class _KasuTableState<T> extends State<KasuTable<T>> {
   bool _loadingMore = false;
   final _vertical = ScrollController();
   final _horizontal = ScrollController();
+
+  /// Widths the user gave columns, by id.
+  late final Map<String, double> _resized = {...widget.initialColumnWidths};
 
   // Local paging state.
   int _page = 0;
@@ -259,6 +287,23 @@ class _KasuTableState<T> extends State<KasuTable<T>> {
     widget.onSortChanged?.call(next);
   }
 
+  /// While a handle is dragged: the column drawn at [width] (the handle
+  /// keeps it within the column's least and most).
+  void _resizeTo(KasuTableColumn<T> column, double width) =>
+      setState(() => _resized[column.id] = width);
+
+  /// A drag let go, or a key pressed: the column kept at [width].
+  void _resizeDone(KasuTableColumn<T> column, double width) {
+    _resizeTo(column, width);
+    widget.onColumnResized?.call(column.id, width);
+  }
+
+  /// A double tap: the column's own width back.
+  void _resizeReset(KasuTableColumn<T> column) {
+    setState(() => _resized.remove(column.id));
+    widget.onColumnResized?.call(column.id, null);
+  }
+
   void _goToLocalPage(int page) {
     final local = widget.paging! as KasuLocalPaging;
     setState(() => _page = page);
@@ -305,7 +350,11 @@ class _KasuTableState<T> extends State<KasuTable<T>> {
       type: MaterialType.transparency,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final widths = columnWidths(widget.columns, constraints.maxWidth);
+          final widths = columnWidths(
+            widget.columns,
+            constraints.maxWidth,
+            overrides: _resized,
+          );
           final total = widths.fold<double>(0, (s, w) => s + w);
           final fits =
               !constraints.maxWidth.isFinite ||
@@ -321,6 +370,10 @@ class _KasuTableState<T> extends State<KasuTable<T>> {
             sort: _sort,
             style: style,
             onTap: _tapHeader,
+            onResize: _resizeTo,
+            onResizeDone: _resizeDone,
+            onResizeReset: _resizeReset,
+            resizeLabel: widget.resizeLabel,
           );
           final showEmpty =
               visible.isEmpty && widget.empty != null && !_remoteLoading;
@@ -523,6 +576,10 @@ class _Header<T> extends StatelessWidget {
     required this.sort,
     required this.style,
     required this.onTap,
+    required this.onResize,
+    required this.onResizeDone,
+    required this.onResizeReset,
+    required this.resizeLabel,
   });
 
   final List<KasuTableColumn<T>> columns;
@@ -531,6 +588,10 @@ class _Header<T> extends StatelessWidget {
   final KasuTableSort? sort;
   final KasuTableStyle style;
   final void Function(KasuTableColumn<T> column) onTap;
+  final void Function(KasuTableColumn<T> column, double width) onResize;
+  final void Function(KasuTableColumn<T> column, double width) onResizeDone;
+  final void Function(KasuTableColumn<T> column) onResizeReset;
+  final String Function(String columnId) resizeLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -544,7 +605,37 @@ class _Header<T> extends StatelessWidget {
         child: Row(
           children: [
             for (final (i, c) in columns.indexed)
-              SizedBox(width: widths[i], child: _cell(c)),
+              SizedBox(
+                width: widths[i],
+                child: c.resizable
+                    ? Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          _cell(c),
+                          // On the end edge, over the cell (and its tap to
+                          // sort), inside the header only: the rows keep
+                          // all of their width.
+                          PositionedDirectional(
+                            top: 0,
+                            bottom: 0,
+                            end: 0,
+                            width: _ResizeHandle.thickness,
+                            child: _ResizeHandle(
+                              key: ValueKey('kasu-resize-${c.id}'),
+                              width: widths[i],
+                              min: c.minWidth,
+                              max: c.maxWidth,
+                              label: resizeLabel(c.id),
+                              style: style,
+                              onMove: (w) => onResize(c, w),
+                              onDone: (w) => onResizeDone(c, w),
+                              onReset: () => onResizeReset(c),
+                            ),
+                          ),
+                        ],
+                      )
+                    : _cell(c),
+              ),
           ],
         ),
       ),
@@ -695,6 +786,120 @@ class _RowState<T> extends State<_Row<T>> {
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       child: row,
+    );
+  }
+}
+
+/// The handle on a resizable column's end edge in the header: a rule
+/// (the [KasuTableStyle.ruleColor]), wider and in the
+/// [KasuTableStyle.resizeHandleColor] while hovered, focused or dragged.
+/// Dragging it reports the column's [width] as it goes ([onMove]) and when
+/// let go ([onDone]); ← and → move it by 16 px (mirrored right to left); a
+/// double tap gives the column its own width back ([onReset]).
+class _ResizeHandle extends StatefulWidget {
+  const _ResizeHandle({
+    super.key,
+    required this.width,
+    required this.min,
+    required this.max,
+    required this.label,
+    required this.style,
+    required this.onMove,
+    required this.onDone,
+    required this.onReset,
+  });
+
+  /// How wide the handle is, inside the column's end edge.
+  static const thickness = 8.0;
+
+  final double width;
+  final double min;
+  final double max;
+  final String label;
+  final KasuTableStyle style;
+  final ValueChanged<double> onMove;
+  final ValueChanged<double> onDone;
+  final VoidCallback onReset;
+
+  @override
+  State<_ResizeHandle> createState() => _ResizeHandleState();
+}
+
+class _ResizeHandleState extends State<_ResizeHandle> {
+  static const _step = 16.0;
+  double? _dragging;
+  bool _hover = false;
+  bool _focused = false;
+
+  double _clamp(double v) => v.clamp(widget.min, widget.max);
+
+  void _key(bool wider) =>
+      widget.onDone(_clamp(widget.width + (wider ? _step : -_step)));
+
+  @override
+  Widget build(BuildContext context) {
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final active = _hover || _focused || _dragging != null;
+    return Semantics(
+      label: widget.label,
+      value: '${widget.width.round()}',
+      increasedValue: '${_clamp(widget.width + _step).round()}',
+      decreasedValue: '${_clamp(widget.width - _step).round()}',
+      onIncrease: () => _key(true),
+      onDecrease: () => _key(false),
+      child: Focus(
+        onFocusChange: (f) => setState(() => _focused = f),
+        onKeyEvent: (_, event) {
+          if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+            return KeyEventResult.ignored;
+          }
+          final right = event.logicalKey == LogicalKeyboardKey.arrowRight;
+          final left = event.logicalKey == LogicalKeyboardKey.arrowLeft;
+          if (!right && !left) return KeyEventResult.ignored;
+          // The end edge is on the right, or on the left right to left.
+          _key(right != rtl);
+          return KeyEventResult.handled;
+        },
+        child: MouseRegion(
+          cursor: SystemMouseCursors.resizeColumn,
+          onEnter: (_) => setState(() => _hover = true),
+          onExit: (_) => setState(() => _hover = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            dragStartBehavior: DragStartBehavior.down,
+            excludeFromSemantics: true,
+            onHorizontalDragStart: (_) =>
+                setState(() => _dragging = widget.width),
+            onHorizontalDragUpdate: (d) {
+              final next =
+                  (_dragging ?? widget.width) +
+                  (rtl ? -d.delta.dx : d.delta.dx);
+              setState(() => _dragging = next);
+              // Drawn within the column's limits by the layout; kept
+              // within them when let go.
+              widget.onMove(next);
+            },
+            onHorizontalDragEnd: (_) {
+              final v = _dragging;
+              setState(() => _dragging = null);
+              if (v != null) widget.onDone(_clamp(v));
+            },
+            onHorizontalDragCancel: () => setState(() => _dragging = null),
+            onDoubleTap: widget.onReset,
+            child: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 120),
+                width: active ? 3 : 1,
+                margin: const EdgeInsets.symmetric(vertical: 10),
+                color: active
+                    ? widget.style.resizeHandleColor
+                    : widget.style.ruleColor,
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

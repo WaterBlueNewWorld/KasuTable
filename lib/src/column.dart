@@ -20,7 +20,9 @@ class KasuTableColumn<T> {
     this.sortKey,
     this.sorter,
     this.alignment = AlignmentDirectional.centerStart,
-  });
+    this.resizable = false,
+    this.maxWidth = double.infinity,
+  }) : assert(maxWidth >= minWidth, 'maxWidth must not be under minWidth.');
 
   /// Unique within the table. Reported in [KasuRowEvent.columnId] and
   /// [KasuTableSort.columnId].
@@ -58,6 +60,15 @@ class KasuTableColumn<T> {
 
   /// Where the header and the cells sit inside the column.
   final AlignmentGeometry alignment;
+
+  /// Whether the user can resize this column by dragging the end edge of its
+  /// header (see [KasuTable.onColumnResized]). A resized column keeps the
+  /// width it was given, as a fixed one does, between [minWidth] and
+  /// [maxWidth].
+  final bool resizable;
+
+  /// Widest the user can make a [resizable] column.
+  final double maxWidth;
 
   /// Whether tapping the header sorts by this column.
   bool get sortable => sortKey != null;
@@ -102,14 +113,26 @@ class KasuTableSort {
 /// the right edge exactly. If the minimums don't fit, the widths add up to
 /// more than [total] and the table scrolls sideways. An infinite [total]
 /// (unbounded width) gives flexible columns their minimum.
-List<double> columnWidths<T>(List<KasuTableColumn<T>> columns, double total) {
-  final fixed = columns.fold<double>(0, (s, c) => s + (c.width ?? 0));
-  final flexible = columns.where((c) => c.width == null).toList();
-  final flexTotal = flexible.fold<int>(0, (s, c) => s + c.flex);
+///
+/// [overrides] are widths the user gave columns, by
+/// [KasuTableColumn.id]: such a column counts as fixed at that width, kept
+/// between its [KasuTableColumn.minWidth] and [KasuTableColumn.maxWidth],
+/// and the flexible ones share what is left.
+List<double> columnWidths<T>(
+  List<KasuTableColumn<T>> columns,
+  double total, {
+  Map<String, double> overrides = const {},
+}) {
+  double? fixedOf(KasuTableColumn<T> c) =>
+      overrides[c.id]?.clamp(c.minWidth, c.maxWidth) ?? c.width;
+  final fixed = columns.fold<double>(0, (s, c) => s + (fixedOf(c) ?? 0));
+  final flexTotal = columns
+      .where((c) => fixedOf(c) == null)
+      .fold<int>(0, (s, c) => s + c.flex);
   final left = total.isFinite ? (total - fixed).clamp(0.0, total) : 0.0;
   final widths = [
     for (final c in columns)
-      c.width ??
+      fixedOf(c) ??
           (flexTotal == 0
               ? c.minWidth
               : (left * c.flex / flexTotal).floorToDouble().clamp(
@@ -118,7 +141,7 @@ List<double> columnWidths<T>(List<KasuTableColumn<T>> columns, double total) {
                 )),
   ];
   final used = widths.fold<double>(0, (s, w) => s + w);
-  final first = columns.indexWhere((c) => c.width == null);
+  final first = columns.indexWhere((c) => fixedOf(c) == null);
   if (first >= 0 && total.isFinite && used < total) {
     widths[first] += total - used;
   }

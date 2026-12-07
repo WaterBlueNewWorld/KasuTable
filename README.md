@@ -8,6 +8,8 @@ in its own look.
 
 - **Columns:** a fixed `width`, or a `flex` share of the width left with a `minWidth`. If the
   minimums don't fit, the header and rows scroll sideways together.
+- **Resizing columns (opt in):** a column with `resizable: true` has a handle on the end edge
+  of its header (see [Resizing columns](#resizing-columns)).
 - **Sorting:** tapping a sortable header (one with a `sortKey`) sorts up, again down, a third
   time back to the rows' own order. Nulls go last both ways; equal values keep their order. An
   arrow shows the direction. `initialSort` and `onSortChanged` let a page start sorted or
@@ -75,6 +77,47 @@ Widget buns(List<Bun> rows) => KasuTable<Bun>(
 (`context` in the example is the page's `BuildContext`.)
 
 The table needs a bounded height unless `shrinkWrap` is true.
+
+## Resizing columns
+
+A column with `resizable: true` gets a handle on the end edge of its header cell (the right
+edge, or the left one right to left), in the header only, so the rows keep their whole width:
+
+- **Drag it** to make the column wider or narrower, between its `minWidth` and its `maxWidth`
+  (unlimited by default). The flexible columns give way down to their own `minWidth`; past
+  that, the table scrolls sideways.
+- **With the keyboard:** the handle takes the focus; ← and → move it by 16 px.
+- **A double tap** gives the column back its own width (its `width`, or its flexible share).
+- A resized column keeps its width, as a fixed one does. A drag or a click on the handle never
+  sorts the column; the rest of the header still does.
+
+The table holds the widths while it lives. To keep them (in preferences, for example), start
+from them with `initialColumnWidths` and save them from `onColumnResized`, which hears the
+column's id and its width when a drag ends or a key moves it, or `null` after a double tap:
+
+```dart
+KasuTable<Bun>(
+  rows: rows,
+  columns: [
+    KasuTableColumn(
+      id: 'name',
+      header: const Text('Bun'),
+      resizable: true,
+      minWidth: 120,
+      maxWidth: 480,
+      cell: (context, b) => Text(b.name),
+    ),
+    // …
+  ],
+  initialColumnWidths: saved, // Map<String, double>, by column id
+  onColumnResized: (id, width) => width == null ? saved.remove(id) : saved[id] = width,
+  resizeLabel: (id) => 'Resize: $id', // the handle's accessible name; English by default
+);
+```
+
+The handle is drawn as a rule in `KasuTableStyle.ruleColor`, and in `resizeHandleColor` (the
+scheme's `primary` by default) while it is hovered, focused or dragged. Screen readers hear it
+as a slider with the column's width.
 
 ## Pages
 

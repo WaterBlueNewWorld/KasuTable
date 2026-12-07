@@ -11,6 +11,7 @@ class KasuTableStyle {
     this.hoverColor,
     this.headerColor,
     this.sortIconColor,
+    this.resizeHandleColor,
     this.cellPadding = const EdgeInsets.symmetric(horizontal: 16),
   });
 
@@ -28,6 +29,11 @@ class KasuTableStyle {
   /// The sort arrow. Default: the scheme's `onSurfaceVariant`.
   final Color? sortIconColor;
 
+  /// A resizable column's edge in the header while it is hovered, focused or
+  /// dragged (otherwise it is drawn in [ruleColor]). Default: the scheme's
+  /// `primary`.
+  final Color? resizeHandleColor;
+
   /// Space around every header and cell.
   final EdgeInsetsGeometry cellPadding;
 
@@ -37,6 +43,7 @@ class KasuTableStyle {
     hoverColor: hoverColor ?? scheme.onSurface.withValues(alpha: 0.04),
     headerColor: headerColor,
     sortIconColor: sortIconColor ?? scheme.onSurfaceVariant,
+    resizeHandleColor: resizeHandleColor ?? scheme.primary,
     cellPadding: cellPadding,
   );
 }
