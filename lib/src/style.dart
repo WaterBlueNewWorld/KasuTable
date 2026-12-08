@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// How a [KasuTable] looks. Every colour left null comes from the
 /// surrounding [ColorScheme], so light, dark and custom schemes work

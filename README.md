@@ -1,8 +1,9 @@
 # kasu_table
 
-A data table for Flutter, as a small package that depends on the Flutter SDK only. It draws
-the header and the rows and nothing around them (no card, no border), so an app can wrap it
-in its own look.
+A data table for Flutter, as a small package that depends only on Flutter and its Material
+library ([material_ui](https://pub.dev/packages/material_ui)); it needs Flutter 3.47 or later.
+It draws the header and the rows and nothing around them (no card, no border), so an app can
+wrap it in its own look.
 
 ## What it does
 
@@ -39,7 +40,7 @@ in its own look.
 ## Example
 
 ```dart
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:kasu_table/kasu_table.dart';
 
 typedef Bun = ({String name, int? minutes});

@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.5.0
+
+### Changed
+
+- **Flutter's Material library from `material_ui`.** Flutter 3.50 deprecates
+  `package:flutter/material.dart` in favour of the `material_ui` package, so kasu_table now
+  imports `package:material_ui/material_ui.dart` and depends on `material_ui` ^1.12.0. It
+  needs Flutter 3.47 or later (Dart 3.13).
+
+Nothing changes in the API.
+
 ## 1.4.0
 
 ### Added

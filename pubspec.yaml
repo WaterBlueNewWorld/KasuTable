@@ -3,7 +3,7 @@ description: >-
   A Flutter data table with sortable columns, flexible widths, virtualised
   rows, infinite scroll or paging, pluggable sorting, and row events for
   context menus.
-version: 1.4.0
+version: 1.5.0
 repository: https://github.com/WaterBlueNewWorld/KasuTable
 issue_tracker: https://github.com/WaterBlueNewWorld/KasuTable/issues
 topics:
@@ -14,11 +14,14 @@ topics:
   - widget
 
 environment:
-  sdk: ^3.12.0
+  sdk: ^3.13.0
+  flutter: '>=3.47.0'
 
 dependencies:
   flutter:
     sdk: flutter
+  # Flutter's Material library, a package of its own since Flutter 3.47.
+  material_ui: ^1.12.0
 
 dev_dependencies:
   flutter_test:
